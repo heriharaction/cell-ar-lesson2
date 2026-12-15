@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>3マーカー並列回路（閉ループ・分流）WebAR</title>
+    <title>水流モデル統合 3マーカー回路WebAR</title>
 
     <script src="./js/aframe.min.js"></script>
     <script src="./js/aframe-ar.js"></script>
@@ -73,7 +73,7 @@
       }
       .calc-val {
         font-weight: bold;
-        color: #fde047;
+        color: #38bdf8;
         font-variant-numeric: tabular-nums;
       }
       #control-panel {
@@ -134,7 +134,7 @@
     <!-- 上部ステータス＆リアルタイム回路計算表示 -->
     <div id="top-hud">
       <div id="status-bar">
-        基準マーカー（乾電池）と分岐A・分岐Bのマーカーを映してください
+        乾電池（基準）と分岐A・分岐Bのマーカーを映して水路（閉ループ）をつなげてください
       </div>
       <div id="calc-panel">
         <div class="calc-item">
@@ -160,21 +160,21 @@
     <div id="control-panel">
       <div class="panel-card">
         <div class="slider-item">
-          <label for="voltage-slider">電圧V：<strong id="voltage-value">6.0V</strong></label>
-          <input id="voltage-slider" type="range" min="0" max="12" step="1" value="6" style="width: 76px;" />
+          <label for="voltage-slider">電圧V（水位差）：<strong id="voltage-value">6.0V</strong></label>
+          <input id="voltage-slider" type="range" min="0" max="12" step="1" value="6" style="width: 72px;" />
         </div>
         <div class="slider-item">
           <label for="resistor-a-slider">抵抗A(R_A)：<strong id="resistor-a-value">2Ω</strong></label>
-          <input id="resistor-a-slider" type="range" min="1" max="10" step="1" value="2" style="width: 76px;" />
+          <input id="resistor-a-slider" type="range" min="1" max="10" step="1" value="2" style="width: 72px;" />
         </div>
         <div class="slider-item">
           <label for="resistor-b-slider">抵抗B(R_B)：<strong id="resistor-b-value">6Ω</strong></label>
-          <input id="resistor-b-slider" type="range" min="1" max="10" step="1" value="6" style="width: 76px;" />
+          <input id="resistor-b-slider" type="range" min="1" max="10" step="1" value="6" style="width: 72px;" />
         </div>
       </div>
       <div class="btn-row">
         <button id="btn-power" class="ar-btn" style="background-color: #16a34a;">
-          電源：ON
+          ポンプ/電源：ON
         </button>
         <button id="btn-direction" class="ar-btn">
           向き：順方向（→）
@@ -189,56 +189,68 @@
       <a-light type="ambient" color="#ffffff" intensity="1.3"></a-light>
       <a-light type="directional" position="1 2 1" intensity="0.9" color="#ffffff"></a-light>
 
-      <!-- マーカー1：回路基板・乾電池基準（HIRO） -->
+      <!-- マーカー1：乾電池・ポンプ基準（HIRO） -->
       <a-marker id="marker-base" preset="hiro">
-        <!-- 横向きに寝かせた円柱の乾電池モデル（電圧に応じて高低差が変化） -->
+        <!-- 横向き円柱の乾電池モデル（電圧＝水位・高低差に応じて高さ変化） -->
         <a-entity id="battery-elev">
           <a-cylinder id="battery-body" position="0 0 0" rotation="90 0 0" radius="0.13" height="0.44" color="#ef4444"></a-cylinder>
           <a-cylinder position="0 0 0.24" rotation="90 0 0" radius="0.055" height="0.05" color="#f8fafc"></a-cylinder>
           <a-cylinder position="0 0 -0.22" rotation="90 0 0" radius="0.132" height="0.04" color="#334155"></a-cylinder>
           <a-cylinder id="battery-post" position="0 0 0" radius="0.022" height="0.01" color="#fca5a5"></a-cylinder>
-          <a-text value="BATTERY (BASE)" position="0 0.28 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
+          <a-text value="BATTERY (PUMP)" position="0 0.28 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
         </a-entity>
 
-        <!-- 回路基板上の「分岐点（幹→枝A/B）」と「合流点（帰路→乾電池）」の仮想基準ノード -->
+        <!-- 銅線（水路）の分岐・合流基準ノード（銅線区間の水位変化はなだらかに設定） -->
         <a-entity id="split-node" position="0 0.16 0.55">
           <a-sphere radius="0.04" color="#38bdf8"></a-sphere>
-          <a-text value="SPLIT" position="0 0.14 0" align="center" color="#bae6fd" scale="0.5 0.5 0.5"></a-text>
+          <a-text value="WIRE SPLIT" position="0 0.14 0" align="center" color="#bae6fd" scale="0.48 0.48 0.48"></a-text>
         </a-entity>
 
         <a-entity id="merge-node" position="0 0.14 -0.55">
           <a-sphere radius="0.04" color="#38bdf8"></a-sphere>
-          <a-text value="RETURN" position="0 0.14 0" align="center" color="#bae6fd" scale="0.5 0.5 0.5"></a-text>
+          <a-text value="WIRE RETURN" position="0 0.14 0" align="center" color="#bae6fd" scale="0.48 0.48 0.48"></a-text>
         </a-entity>
       </a-marker>
 
-      <!-- マーカー2：分岐A（導線A・抵抗R_A・豆電球Aを統合） -->
+      <!-- マーカー2：分岐A（銅線A・抵抗水車R_A・豆電球A） -->
       <a-marker id="marker-branchA" type="pattern" url="./assets/branchA.patt">
         <a-entity id="branchA-elev" position="0 0.16 0">
-          <!-- 導線（銅色ライン＋端子） -->
-          <a-cylinder position="-0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
-          <a-cylinder position="0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
-          <!-- 抵抗器（R_A） -->
-          <a-box id="resistorA-box" position="0 0 0" width="0.16" height="0.11" depth="0.11" color="#a855f7"></a-box>
+          <!-- 銅線（導管） -->
+          <a-cylinder position="-0.18 0 0" rotation="0 0 90" radius="0.035" height="0.18" color="#d97706"></a-cylinder>
+          <a-cylinder position="0.18 0 0" rotation="0 0 90" radius="0.035" height="0.18" color="#d97706"></a-cylinder>
+          <!-- 抵抗を表す水車（回転羽根） -->
+          <a-entity id="wheelA-rot" position="0 0 0">
+            <a-cylinder rotation="90 0 0" radius="0.08" height="0.08" color="#a855f7"></a-cylinder>
+            <a-box position="0 0.09 0" width="0.03" height="0.08" depth="0.08" color="#e9d5ff"></a-box>
+            <a-box position="0 -0.09 0" width="0.03" height="0.08" depth="0.08" color="#e9d5ff"></a-box>
+            <a-box position="0.09 0 0" width="0.08" height="0.03" depth="0.08" color="#e9d5ff"></a-box>
+            <a-box position="-0.09 0 0" width="0.08" height="0.03" depth="0.08" color="#e9d5ff"></a-box>
+          </a-entity>
           <!-- 豆電球A -->
-          <a-cylinder position="0 0.12 0" radius="0.08" height="0.06" color="#475569"></a-cylinder>
-          <a-sphere id="bulbA-mesh" position="0 0.22 0" radius="0.14" color="#64748b" material="emissive: #000000;"></a-sphere>
-          <a-text id="label-branchA" value="BRANCH A (2ohm)" position="0 0.44 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
+          <a-cylinder position="0 0.16 0" radius="0.075" height="0.05" color="#475569"></a-cylinder>
+          <a-sphere id="bulbA-mesh" position="0 0.25 0" radius="0.13" color="#64748b" material="emissive: #000000;"></a-sphere>
+          <a-text id="label-branchA" value="BRANCH A (2ohm)" position="0 0.46 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
         </a-entity>
       </a-marker>
 
-      <!-- マーカー3：分岐B（導線B・抵抗R_B・豆電球Bを統合） -->
+      <!-- マーカー3：分岐B（銅線B・抵抗水車R_B・豆電球B） -->
       <a-marker id="marker-branchB" type="pattern" url="./assets/branchB.patt">
         <a-entity id="branchB-elev" position="0 0.16 0">
-          <!-- 導線（銅色ライン＋端子） -->
-          <a-cylinder position="-0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
-          <a-cylinder position="0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
-          <!-- 抵抗器（R_B） -->
-          <a-box id="resistorB-box" position="0 0 0" width="0.16" height="0.11" depth="0.11" color="#ec4899"></a-box>
+          <!-- 銅線（導管） -->
+          <a-cylinder position="-0.18 0 0" rotation="0 0 90" radius="0.035" height="0.18" color="#d97706"></a-cylinder>
+          <a-cylinder position="0.18 0 0" rotation="0 0 90" radius="0.035" height="0.18" color="#d97706"></a-cylinder>
+          <!-- 抵抗を表す水車（回転羽根） -->
+          <a-entity id="wheelB-rot" position="0 0 0">
+            <a-cylinder rotation="90 0 0" radius="0.08" height="0.08" color="#ec4899"></a-cylinder>
+            <a-box position="0 0.09 0" width="0.03" height="0.08" depth="0.08" color="#fbcfe8"></a-box>
+            <a-box position="0 -0.09 0" width="0.03" height="0.08" depth="0.08" color="#fbcfe8"></a-box>
+            <a-box position="0.09 0 0" width="0.08" height="0.03" depth="0.08" color="#fbcfe8"></a-box>
+            <a-box position="-0.09 0 0" width="0.08" height="0.03" depth="0.08" color="#fbcfe8"></a-box>
+          </a-entity>
           <!-- 豆電球B -->
-          <a-cylinder position="0 0.12 0" radius="0.08" height="0.06" color="#475569"></a-cylinder>
-          <a-sphere id="bulbB-mesh" position="0 0.22 0" radius="0.14" color="#64748b" material="emissive: #000000;"></a-sphere>
-          <a-text id="label-branchB" value="BRANCH B (6ohm)" position="0 0.44 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
+          <a-cylinder position="0 0.16 0" radius="0.075" height="0.05" color="#475569"></a-cylinder>
+          <a-sphere id="bulbB-mesh" position="0 0.25 0" radius="0.13" color="#64748b" material="emissive: #000000;"></a-sphere>
+          <a-text id="label-branchB" value="BRANCH B (6ohm)" position="0 0.46 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
         </a-entity>
       </a-marker>
 
@@ -286,19 +298,20 @@
       const calcReqEl    = document.getElementById('calc-req');
       const calcItotalEl = document.getElementById('calc-itotal');
 
+      // 電圧＝水位差（高低差）：乾電池を高く、銅線（分岐・合流）はなだらかな水位変化に設定
       function applyVoltageHeight() {
         const effectiveV = isPowerOn ? voltage : 0;
         vLabel.textContent = `${voltage.toFixed(1)}V`;
 
-        // 乾電池の高さ（電圧＝高低差）と、分岐・合流ノードのなだらかな高さを更新
-        const batH = 0.20 + effectiveV * 0.09;
+        const batH = 0.22 + effectiveV * 0.095;
         batteryElev.setAttribute('position', `0 ${batH} 0`);
         const postH = Math.max(0.01, batH);
         batteryPost.setAttribute('height', postH);
         batteryPost.setAttribute('position', `0 ${-postH / 2} 0`);
 
-        const splitH = 0.16 + effectiveV * 0.065;
-        const mergeH = 0.15 + effectiveV * 0.025;
+        // 銅線区間の電位降下は小さく抑え、なだらかな高さに設定
+        const splitH = 0.16 + effectiveV * 0.045;
+        const mergeH = 0.15 + effectiveV * 0.030;
         splitNodeEl.setAttribute('position', `0 ${splitH} 0.55`);
         mergeNodeEl.setAttribute('position', `0 ${mergeH} -0.55`);
       }
@@ -318,11 +331,11 @@
       btnPower.addEventListener('click', () => {
         isPowerOn = !isPowerOn;
         if (isPowerOn) {
-          btnPower.textContent = '電源：ON';
+          btnPower.textContent = 'ポンプ/電源：ON';
           btnPower.style.backgroundColor = '#16a34a';
           batteryBody.setAttribute('color', '#ef4444');
         } else {
-          btnPower.textContent = '電源：OFF';
+          btnPower.textContent = 'ポンプ/電源：OFF';
           btnPower.style.backgroundColor = '#dc2626';
           batteryBody.setAttribute('color', '#475569');
         }
@@ -348,13 +361,14 @@
         return arr;
       }
 
-      function createParticlePool(count, color) {
+      // 水流粒（水色の粒で電流を表現）
+      function createWaterParticlePool(count) {
         const arr = [];
         for (let i = 0; i < count; i++) {
           const el = document.createElement('a-sphere');
           el.setAttribute('radius', '0.052');
-          el.setAttribute('color', color);
-          el.setAttribute('material', 'emissive: #facc15; emissiveIntensity: 1.5;');
+          el.setAttribute('color', '#7dd3fc');
+          el.setAttribute('material', 'emissive: #0284c7; emissiveIntensity: 1.4;');
           el.setAttribute('visible', 'false');
           sceneEl.appendChild(el);
           arr.push(el);
@@ -362,18 +376,17 @@
         return arr;
       }
 
-      // 幹（共通部：乾電池 ↔ 分岐点、合流点 ↔ 乾電池）の線と合算電流粒
-      const trunkLines = createLinePool(2, '#38bdf8');
-      const trunkParticles = createParticlePool(MAX_TRUNK_PARTICLES, '#fde047');
+      const trunkLines = createLinePool(1, '#38bdf8');
+      const trunkParticles = createWaterParticlePool(MAX_TRUNK_PARTICLES);
       let trunkProgress = 0;
 
-      // 各分岐（4辺の閉ループ：乾電池 → 分岐点 → 分岐マーカー → 合流点 → 乾電池）
       const branches = [
         {
           id: 'A',
           name: '分岐A',
           visKey: 'branchA',
           elevEl: branchAElev,
+          wheelEl: document.getElementById('wheelA-rot'),
           bulbMesh: document.getElementById('bulbA-mesh'),
           labelEl: document.getElementById('label-branchA'),
           baseLabel: 'BRANCH A',
@@ -381,14 +394,16 @@
           valueEl: document.getElementById('resistor-a-value'),
           resistance: 2,
           lines: createLinePool(4, '#38bdf8'),
-          particles: createParticlePool(MAX_PARTICLES_PER_BRANCH, '#fde047'),
-          progress: 0
+          particles: createWaterParticlePool(MAX_PARTICLES_PER_BRANCH),
+          progress: 0,
+          wheelAngle: 0
         },
         {
           id: 'B',
           name: '分岐B',
           visKey: 'branchB',
           elevEl: branchBElev,
+          wheelEl: document.getElementById('wheelB-rot'),
           bulbMesh: document.getElementById('bulbB-mesh'),
           labelEl: document.getElementById('label-branchB'),
           baseLabel: 'BRANCH B',
@@ -396,8 +411,9 @@
           valueEl: document.getElementById('resistor-b-value'),
           resistance: 6,
           lines: createLinePool(4, '#38bdf8'),
-          particles: createParticlePool(MAX_PARTICLES_PER_BRANCH, '#fde047'),
-          progress: 0
+          particles: createWaterParticlePool(MAX_PARTICLES_PER_BRANCH),
+          progress: 0,
+          wheelAngle: 0
         }
       ];
 
@@ -422,7 +438,6 @@
         return v;
       }
 
-      // 閉ループ（points[0] → ... → points[n-1] → points[0]）上の座標を補間
       function getPointOnClosedLoop(points, t) {
         if (points.length < 3) return null;
         const segCount = points.length;
@@ -464,8 +479,8 @@
         return { activeCount, speed, currentA };
       }
 
-      function updateThreeMarkerCircuitAR() {
-        requestAnimationFrame(updateThreeMarkerCircuitAR);
+      function updateWaterCircuitAR() {
+        requestAnimationFrame(updateWaterCircuitAR);
 
         const rA = Math.max(1, branches[0].resistance);
         const rB = Math.max(1, branches[1].resistance);
@@ -484,7 +499,7 @@
           const isClosed = baseReady && visible[br.visKey];
           if (isClosed) {
             const brPos = getWorldPos(br.elevEl.object3D);
-            // 閉ループ（一周）：乾電池 → 分岐点 → 分岐マーカー → 合流点 →（乾電池へ戻る）
+            // 閉ループ（一周）：乾電池 → 銅線分岐点 → 分岐水車・豆電球 → 銅線合流点 → 乾電池
             const loopPts = [batPos, splitPos, brPos, mergePos];
 
             br.lines.forEach((lineEl, idx) => {
@@ -501,6 +516,7 @@
             const { activeCount, speed, currentA } = calcFlow(voltage, br.resistance);
             branchCurrents[br.id] = currentA;
 
+            // 水流粒の周回更新
             br.progress = (br.progress + speed * directionSign + 1) % 1;
             br.particles.forEach((pEl, i) => {
               if (i < activeCount) {
@@ -514,6 +530,12 @@
                 pEl.setAttribute('visible', 'false');
               }
             });
+
+            // 水車モデルの回転（水流の強さ・向きに連動）
+            if (br.wheelEl) {
+              br.wheelAngle = (br.wheelAngle + currentA * 2.2 * directionSign) % 360;
+              br.wheelEl.setAttribute('rotation', `0 0 ${br.wheelAngle}`);
+            }
 
             const glow = Math.min(2.4, 0.4 + currentA * 0.45);
             setBulbLit(br.bulbMesh, true, glow);
@@ -529,7 +551,6 @@
         const iB = branchCurrents.B;
         const iTotal = iA + iB;
 
-        // 幹（共通部：乾電池 → 分岐点）の合算電流粒表示（1つ以上の分岐が閉ループを形成しているとき）
         if (baseReady && iTotal > 0) {
           trunkLines[0].setAttribute('line', {
             start: `${batPos.x} ${batPos.y} ${batPos.z}`,
@@ -537,7 +558,6 @@
             color: '#38bdf8'
           });
           trunkLines[0].setAttribute('visible', 'true');
-          trunkLines[1].setAttribute('visible', 'false');
 
           const trunkCount = Math.min(MAX_TRUNK_PARTICLES, Math.max(2, Math.round(iTotal * 2.5)));
           const trunkSpeed = 0.005 * iTotal;
@@ -556,11 +576,10 @@
             }
           });
         } else {
-          trunkLines.forEach(l => l.setAttribute('visible', 'false'));
+          trunkLines[0].setAttribute('visible', 'false');
           trunkParticles.forEach(p => p.setAttribute('visible', 'false'));
         }
 
-        // 有効な合成抵抗の算出
         const activeRList = [];
         if (iA > 0) activeRList.push(rA);
         if (iB > 0) activeRList.push(rB);
@@ -572,17 +591,17 @@
 
         const dirLabel = directionSign === 1 ? '順方向' : '逆方向';
         if (!isPowerOn) {
-          statusBar.textContent = '電源OFF：全経路の電流が停止しています';
+          statusBar.textContent = '電源/ポンプOFF：全水路の流れが停止しています';
         } else if (!visible.base) {
-          statusBar.textContent = `基準マーカー（乾電池・HIRO）をカメラに映してください（${effectiveV.toFixed(1)}V）`;
+          statusBar.textContent = `乾電池（基準マーカー・HIRO）をカメラに映してください（${effectiveV.toFixed(1)}V）`;
         } else if (activeBranchNames.length > 0) {
-          statusBar.textContent = `閉ループ通電中（${dirLabel}・合計${iTotal.toFixed(2)}A）｜ ${activeBranchNames.join(' ／ ')}`;
+          statusBar.textContent = `閉ループ水流中（${dirLabel}・合計${iTotal.toFixed(2)}A）｜ ${activeBranchNames.join(' ／ ')}`;
         } else {
           statusBar.textContent = '乾電池を認識中：分岐Aまたは分岐Bのマーカーを映して回路を一周させてください';
         }
       }
 
-      updateThreeMarkerCircuitAR();
+      updateWaterCircuitAR();
     </script>
   </body>
 </html>
