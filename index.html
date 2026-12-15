@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+    <title>回路計算表示付き 並列回路WebAR</title>
+
+    <script src="./js/aframe.min.js"></script>
+    <script src="./js/aframe-ar.js"></script>
+
+    <!-- 画面スリープ防止 -->
+    <script>
+      let wakeLock = null;
+      async function requestWakeLock() {
+        try {
+          if ('wakeLock' in navigator) {
+            wakeLock = await navigator.wakeLock.request('screen');
+          }
+        } catch (err) {}
+      }
+      window.addEventListener('load', () => { requestWakeLock(); });
+      document.addEventListener('visibilitychange', async () => {
+        if (wakeLock !== null && document.visibilityState === 'visible') {
+          await requestWakeLock();
+        }
+      });
+    </script>
+
+    <style>
+      #top-hud {
+        position: fixed;
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        align-items: center;
+        font-family: sans-serif;
+        pointer-events: none;
+      }
+      #status-bar {
+        width: 100%;
+        max-width: 720px;
+        background: rgba(15, 23, 42, 0.88);
+        color: #f8fafc;
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 12px;
+        box-sizing: border-box;
+      }
+      #calc-panel {
+        width: 100%;
+        max-width: 720px;
+        background: rgba(15, 23, 42, 0.90);
+        color: #f8fafc;
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 12px;
+        box-sizing: border-box;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 6px 12px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+      }
+      .calc-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        padding-bottom: 3px;
+      }
+      .calc-val {
+        font-weight: bold;
+        color: #fde047;
+        font-variant-numeric: tabular-nums;
+      }
+      #control-panel {
+        position: fixed;
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        z-index: 20;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        align-items: center;
+        font-family: sans-serif;
+      }
+      .panel-card {
+        background: rgba(15, 23, 42, 0.90);
+        color: #f8fafc;
+        padding: 8px 12px;
+        border-radius: 12px;
+        font-size: 12px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        justify-content: center;
+        align-items: center;
+        max-width: 720px;
+      }
+      .slider-item {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn-row {
+        display: flex;
+        gap: 10px;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .ar-btn {
+        border: none;
+        border-radius: 10px;
+        padding: 8px 14px;
+        font-size: 12px;
+        font-weight: bold;
+        color: #ffffff;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        touch-action: manipulation;
+      }
+      #btn-direction {
+        background-color: #2563eb;
+      }
+    </style>
+  </head>
+  <body style="margin: 0; overflow: hidden;">
+
+    <!-- 上部ステータス＆リアルタイム回路計算表示 -->
+    <div id="top-hud">
+      <div id="status-bar">
+        電源・銅線・電球のマーカーをカメラに映してください
+      </div>
+      <div id="calc-panel">
+        <div class="calc-item">
+          <span>経路A 電流 (I_A)</span>
+          <span id="calc-ia" class="calc-val">0.00 A</span>
+        </div>
+        <div class="calc-item">
+          <span>経路B 電流 (I_B)</span>
+          <span id="calc-ib" class="calc-val">0.00 A</span>
+        </div>
+        <div class="calc-item">
+          <span>並列合成抵抗 (R_eq)</span>
+          <span id="calc-req" class="calc-val">0.00 Ω</span>
+        </div>
+        <div class="calc-item">
+          <span>合計電流 (I_total)</span>
+          <span id="calc-itotal" class="calc-val">0.00 A</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 下部操作パネル -->
+    <div id="control-panel">
+      <div class="panel-card">
+        <div class="slider-item">
+          <label for="voltage-slider">電圧V：<strong id="voltage-value">6.0V</strong></label>
+          <input id="voltage-slider" type="range" min="0" max="12" step="1" value="6" style="width: 76px;" />
+        </div>
+        <div class="slider-item">
+          <label for="resistor-a-slider">抵抗A(R_A)：<strong id="resistor-a-value">2Ω</strong></label>
+          <input id="resistor-a-slider" type="range" min="1" max="10" step="1" value="2" style="width: 76px;" />
+        </div>
+        <div class="slider-item">
+          <label for="resistor-b-slider">抵抗B(R_B)：<strong id="resistor-b-value">6Ω</strong></label>
+          <input id="resistor-b-slider" type="range" min="1" max="10" step="1" value="6" style="width: 76px;" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button id="btn-power" class="ar-btn" style="background-color: #16a34a;">
+          電源：ON
+        </button>
+        <button id="btn-direction" class="ar-btn">
+          向き：順方向（→）
+        </button>
+      </div>
+    </div>
+
+    <a-scene id="ar-scene" embedded arjs="sourceType: webcam; debugUIEnabled: false;">
+      <a-light type="ambient" color="#ffffff" intensity="1.3"></a-light>
+      <a-light type="directional" position="1 2 1" intensity="0.9" color="#ffffff"></a-light>
+
+      <!-- ① 電源マーカー（HIRO） -->
+      <a-marker id="marker-power" preset="hiro">
+        <a-entity id="power-elev">
+          <a-box id="power-mesh" position="0 0 0" width="0.4" height="0.4" depth="0.4" color="#ef4444"></a-box>
+          <a-cylinder id="power-post" position="0 0 0" radius="0.03" height="0.01" color="#fca5a5"></a-cylinder>
+          <a-text value="POWER (+)" position="0 0.35 0" align="center" color="#ffffff" scale="0.75 0.75 0.75"></a-text>
+        </a-entity>
+      </a-marker>
+
+      <!-- ② 共通（幹）側の銅線マーカー1 -->
+      <a-marker id="marker-wire1" type="pattern" url="./assets/wire1.patt">
+        <a-entity id="wire1-elev">
+          <a-cylinder position="0 0 0" radius="0.12" height="0.4" color="#f59e0b"></a-cylinder>
+          <a-cylinder id="wire1-post" position="0 0 0" radius="0.025" height="0.01" color="#fde68a"></a-cylinder>
+          <a-text value="WIRE 1" position="0 0.35 0" align="center" color="#ffffff" scale="0.75 0.75 0.75"></a-text>
+        </a-entity>
+      </a-marker>
+
+      <!-- ③ 経路A：銅線A -->
+      <a-marker id="marker-wireA" type="pattern" url="./assets/wireA.patt">
+        <a-entity id="wireA-elev">
+          <a-cylinder position="0 0 0" radius="0.11" height="0.38" color="#fbbf24"></a-cylinder>
+          <a-cylinder id="wireA-post" position="0 0 0" radius="0.025" height="0.01" color="#fef08a"></a-cylinder>
+          <a-text id="label-wireA" value="WIRE A (2ohm)" position="0 0.35 0" align="center" color="#ffffff" scale="0.7 0.7 0.7"></a-text>
+        </a-entity>
+      </a-marker>
+
+      <!-- ④ 経路A：電球A -->
+      <a-marker id="marker-bulbA" type="pattern" url="./assets/bulbA.patt">
+        <a-entity id="bulbA-elev" position="0 0.15 0">
+          <a-sphere id="bulbA-mesh" position="0 0 0" radius="0.26" color="#64748b" material="emissive: #000000;"></a-sphere>
+          <a-text value="BULB A" position="0 0.42 0" align="center" color="#ffffff" scale="0.75 0.75 0.75"></a-text>
+        </a-entity>
+      </a-marker>
+
+      <!-- ⑤ 経路B：銅線B -->
+      <a-marker id="marker-wireB" type="pattern" url="./assets/wireB.patt">
+        <a-entity id="wireB-elev">
+          <a-cylinder position="0 0 0" radius="0.11" height="0.38" color="#fbbf24"></a-cylinder>
+          <a-cylinder id="wireB-post" position="0 0 0" radius="0.025" height="0.01" color="#fef08a"></a-cylinder>
+          <a-text id="label-wireB" value="WIRE B (6ohm)" position="0 0.35 0" align="center" color="#ffffff" scale="0.7 0.7 0.7"></a-text>
+        </a-entity>
+      </a-marker>
+
+      <!-- ⑥ 経路B：電球B -->
+      <a-marker id="marker-bulbB" type="pattern" url="./assets/bulbB.patt">
+        <a-entity id="bulbB-elev" position="0 0.15 0">
+          <a-sphere id="bulbB-mesh" position="0 0 0" radius="0.26" color="#64748b" material="emissive: #000000;"></a-sphere>
+          <a-text value="BULB B" position="0 0.42 0" align="center" color="#ffffff" scale="0.75 0.75 0.75"></a-text>
+        </a-entity>
+      </a-marker>
+
+      <a-entity camera></a-entity>
+    </a-scene>
+
+    <script>
+      const markerConfigs = {
+        'marker-power': { elevId: 'power-elev', postId: 'power-post', label: '電源',  baseHeight: 0.20, vFactor: 0.10,  type: 'power' },
+        'marker-wire1': { elevId: 'wire1-elev', postId: 'wire1-post', label: '銅線1', baseHeight: 0.18, vFactor: 0.080, type: 'wire'  },
+        'marker-wireA': { elevId: 'wireA-elev', postId: 'wireA-post', label: '銅線A', baseHeight: 0.17, vFactor: 0.065, type: 'wire'  },
+        'marker-bulbA': { elevId: 'bulbA-elev', postId: null,         label: '電球A', baseHeight: 0.15, vFactor: 0.00,  type: 'bulb'  },
+        'marker-wireB': { elevId: 'wireB-elev', postId: 'wireB-post', label: '銅線B', baseHeight: 0.17, vFactor: 0.065, type: 'wire'  },
+        'marker-bulbB': { elevId: 'bulbB-elev', postId: null,         label: '電球B', baseHeight: 0.15, vFactor: 0.00,  type: 'bulb'  }
+      };
+
+      const MAX_PARTICLES_PER_BRANCH = 14;
+
+      const branchDefinitions = [
+        {
+          id: 'A',
+          name: '経路A',
+          lineColor: '#38bdf8',
+          particleColor: '#fde047',
+          bulbId: 'marker-bulbA',
+          bulbMeshId: 'bulbA-mesh',
+          labelElId: 'label-wireA',
+          baseLabel: 'WIRE A',
+          sliderId: 'resistor-a-slider',
+          valueElId: 'resistor-a-value',
+          defaultResistance: 2,
+          pathIds: ['marker-power', 'marker-wire1', 'marker-wireA', 'marker-bulbA']
+        },
+        {
+          id: 'B',
+          name: '経路B',
+          lineColor: '#38bdf8',
+          particleColor: '#fde047',
+          bulbId: 'marker-bulbB',
+          bulbMeshId: 'bulbB-mesh',
+          labelElId: 'label-wireB',
+          baseLabel: 'WIRE B',
+          sliderId: 'resistor-b-slider',
+          valueElId: 'resistor-b-value',
+          defaultResistance: 6,
+          pathIds: ['marker-power', 'marker-wire1', 'marker-wireB', 'marker-bulbB']
+        }
+      ];
+
+      let voltage = 6.0;
+      let isPowerOn = true;
+      let directionSign = 1;
+
+      const sceneEl      = document.getElementById('ar-scene');
+      const statusBar    = document.getElementById('status-bar');
+      const powerMesh    = document.getElementById('power-mesh');
+      const btnPower     = document.getElementById('btn-power');
+      const btnDirection = document.getElementById('btn-direction');
+      const vSlider      = document.getElementById('voltage-slider');
+      const vLabel       = document.getElementById('voltage-value');
+
+      const calcIaEl     = document.getElementById('calc-ia');
+      const calcIbEl     = document.getElementById('calc-ib');
+      const calcReqEl    = document.getElementById('calc-req');
+      const calcItotalEl = document.getElementById('calc-itotal');
+
+      function applyVoltageHeight() {
+        const effectiveV = isPowerOn ? voltage : 0;
+        vLabel.textContent = `${voltage.toFixed(1)}V`;
+
+        Object.values(markerConfigs).forEach(cfg => {
+          const h = cfg.baseHeight + effectiveV * cfg.vFactor;
+          const elevEl = document.getElementById(cfg.elevId);
+          if (elevEl) {
+            elevEl.setAttribute('position', `0 ${h} 0`);
+          }
+          if (cfg.postId) {
+            const postEl = document.getElementById(cfg.postId);
+            if (postEl) {
+              const postH = Math.max(0.01, h);
+              postEl.setAttribute('height', postH);
+              postEl.setAttribute('position', `0 ${-postH / 2} 0`);
+            }
+          }
+        });
+      }
+
+      function updateCircuitReadouts(iA, iB, rEq, iTotal) {
+        calcIaEl.textContent     = `${iA.toFixed(2)} A`;
+        calcIbEl.textContent     = `${iB.toFixed(2)} A`;
+        calcReqEl.textContent    = `${rEq.toFixed(2)} Ω`;
+        calcItotalEl.textContent = `${iTotal.toFixed(2)} A`;
+      }
+
+      vSlider.addEventListener('input', (e) => {
+        voltage = parseFloat(e.target.value);
+        applyVoltageHeight();
+      });
+
+      btnPower.addEventListener('click', () => {
+        isPowerOn = !isPowerOn;
+        if (isPowerOn) {
+          btnPower.textContent = '電源：ON';
+          btnPower.style.backgroundColor = '#16a34a';
+          powerMesh.setAttribute('color', '#ef4444');
+        } else {
+          btnPower.textContent = '電源：OFF';
+          btnPower.style.backgroundColor = '#dc2626';
+          powerMesh.setAttribute('color', '#475569');
+        }
+        applyVoltageHeight();
+      });
+
+      btnDirection.addEventListener('click', () => {
+        directionSign *= -1;
+        btnDirection.textContent = directionSign === 1 ? '向き：順方向（→）' : '向き：逆方向（←）';
+      });
+
+      applyVoltageHeight();
+
+      const visibleStates = {};
+      Object.keys(markerConfigs).forEach(id => {
+        visibleStates[id] = false;
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener('markerFound', () => { visibleStates[id] = true; });
+          el.addEventListener('markerLost',  () => { visibleStates[id] = false; });
+        }
+      });
+
+      const branchRuntimes = branchDefinitions.map(def => {
+        const segCount = Math.max(1, def.pathIds.length - 1);
+        const lines = [];
+        for (let i = 0; i < segCount; i++) {
+          const lineEl = document.createElement('a-entity');
+          lineEl.setAttribute('line', `start: 0 0 0; end: 0 0 0; color: ${def.lineColor};`);
+          lineEl.setAttribute('visible', 'false');
+          sceneEl.appendChild(lineEl);
+          lines.push(lineEl);
+        }
+
+        const particles = [];
+        for (let i = 0; i < MAX_PARTICLES_PER_BRANCH; i++) {
+          const pEl = document.createElement('a-sphere');
+          pEl.setAttribute('radius', '0.055');
+          pEl.setAttribute('color', def.particleColor);
+          pEl.setAttribute('material', 'emissive: #facc15; emissiveIntensity: 1.5;');
+          pEl.setAttribute('visible', 'false');
+          sceneEl.appendChild(pEl);
+          particles.push(pEl);
+        }
+
+        const sliderEl  = document.getElementById(def.sliderId);
+        const valueEl   = document.getElementById(def.valueElId);
+        const labelEl   = document.getElementById(def.labelElId);
+
+        const rt = {
+          def,
+          resistance: def.defaultResistance,
+          lines,
+          particles,
+          bulbMesh: document.getElementById(def.bulbMeshId),
+          progress: 0
+        };
+
+        function updateResistanceUI() {
+          if (valueEl) valueEl.textContent = `${rt.resistance}Ω`;
+          if (labelEl) labelEl.setAttribute('value', `${def.baseLabel} (${rt.resistance}ohm)`);
+        }
+
+        if (sliderEl) {
+          sliderEl.value = String(def.defaultResistance);
+          sliderEl.addEventListener('input', (e) => {
+            rt.resistance = Math.max(1, parseFloat(e.target.value) || 1);
+            updateResistanceUI();
+          });
+        }
+        updateResistanceUI();
+
+        return rt;
+      });
+
+      function getWorldPosOfMarker(markerId) {
+        const cfg = markerConfigs[markerId];
+        if (!cfg || !visibleStates[markerId]) return null;
+        const elevEl = document.getElementById(cfg.elevId);
+        if (!elevEl) return null;
+        const pos = new THREE.Vector3();
+        elevEl.object3D.getWorldPosition(pos);
+        return pos;
+      }
+
+      function getPointAlongChain(points, t) {
+        if (points.length < 2) return null;
+        const segCount = points.length - 1;
+        const scaled = Math.min(Math.max(t, 0), 0.999999) * segCount;
+        const segIndex = Math.floor(scaled);
+        const localT = scaled - segIndex;
+        return new THREE.Vector3().lerpVectors(points[segIndex], points[segIndex + 1], localT);
+      }
+
+      function setBulbLit(bulbMesh, lit, glowIntensity) {
+        if (!bulbMesh) return;
+        if (lit) {
+          bulbMesh.setAttribute('color', '#fef08a');
+          bulbMesh.setAttribute('material', `emissive: #facc15; emissiveIntensity: ${glowIntensity.toFixed(2)};`);
+        } else {
+          bulbMesh.setAttribute('color', '#64748b');
+          bulbMesh.setAttribute('material', 'emissive: #000000; emissiveIntensity: 0;');
+        }
+      }
+
+      function calcFlowParams(currentV, resistance, segLength) {
+        if (!isPowerOn || currentV <= 0) {
+          return { activeCount: 0, speed: 0, currentA: 0 };
+        }
+        const currentA = currentV / Math.max(1, resistance);
+        const activeCount = Math.min(
+          MAX_PARTICLES_PER_BRANCH,
+          Math.max(2, Math.round(currentA * 2.5))
+        );
+        const speed = 0.004 * currentA * (2 / Math.max(2, segLength));
+        return { activeCount, speed, currentA };
+      }
+
+      function updateParallelCircuitAR() {
+        requestAnimationFrame(updateParallelCircuitAR);
+
+        const rA = Math.max(1, branchRuntimes[0].resistance);
+        const rB = Math.max(1, branchRuntimes[1].resistance);
+        const rEq = (rA * rB) / (rA + rB);
+        const effectiveV = isPowerOn ? voltage : 0;
+
+        const summaryParts = [];
+        const litBranchNames = [];
+        const branchCurrents = { A: 0, B: 0 };
+
+        branchRuntimes.forEach(rt => {
+          const pts = [];
+          rt.def.pathIds.forEach(mId => {
+            const p = getWorldPosOfMarker(mId);
+            if (p) pts.push(p);
+          });
+
+          rt.lines.forEach((lineEl, idx) => {
+            if (isPowerOn && idx < pts.length - 1) {
+              lineEl.setAttribute('line', {
+                start: `${pts[idx].x} ${pts[idx].y} ${pts[idx].z}`,
+                end:   `${pts[idx + 1].x} ${pts[idx + 1].y} ${pts[idx + 1].z}`,
+                color: rt.def.lineColor
+              });
+              lineEl.setAttribute('visible', 'true');
+            } else {
+              lineEl.setAttribute('visible', 'false');
+            }
+          });
+
+          const { activeCount, speed, currentA } = calcFlowParams(
+            voltage,
+            rt.resistance,
+            Math.max(2, pts.length - 1)
+          );
+          branchCurrents[rt.def.id] = currentA;
+
+          if (isPowerOn && voltage > 0 && pts.length >= 2 && activeCount > 0) {
+            rt.progress = (rt.progress + speed * directionSign + 1) % 1;
+
+            rt.particles.forEach((pEl, i) => {
+              if (i < activeCount) {
+                const t = (rt.progress + i / activeCount) % 1;
+                const pt = getPointAlongChain(pts, t);
+                if (pt) {
+                  pEl.setAttribute('position', `${pt.x} ${pt.y} ${pt.z}`);
+                  pEl.setAttribute('visible', 'true');
+                }
+              } else {
+                pEl.setAttribute('visible', 'false');
+              }
+            });
+
+            summaryParts.push(
+              `${rt.def.name}(${rt.resistance}Ω): ${currentA.toFixed(2)}A・${activeCount}粒`
+            );
+          } else {
+            rt.particles.forEach(pEl => pEl.setAttribute('visible', 'false'));
+          }
+
+          const hasPower = visibleStates['marker-power'];
+          const hasTrunkWire = visibleStates['marker-wire1'];
+          const hasBranchBulb = visibleStates[rt.def.bulbId];
+          const hasBranchWire = rt.def.pathIds.some(
+            id => markerConfigs[id] && markerConfigs[id].type === 'wire' && id !== 'marker-wire1' && visibleStates[id]
+          );
+
+          const isBranchLit = isPowerOn && voltage > 0 && hasPower && hasTrunkWire && hasBranchWire && hasBranchBulb;
+          const glow = Math.min(2.4, 0.4 + currentA * 0.45);
+          setBulbLit(rt.bulbMesh, isBranchLit, glow);
+          if (isBranchLit) {
+            litBranchNames.push(rt.def.name);
+          }
+        });
+
+        const iA = branchCurrents.A;
+        const iB = branchCurrents.B;
+        const iTotal = isPowerOn && voltage > 0 ? (effectiveV / rEq) : 0;
+        updateCircuitReadouts(iA, iB, rEq, iTotal);
+
+        const dirLabel = directionSign === 1 ? '順方向' : '逆方向';
+        if (!isPowerOn) {
+          statusBar.textContent = `電源OFF（合成抵抗 ${rEq.toFixed(2)}Ω）：全経路の電流が停止しています`;
+        } else if (summaryParts.length > 0) {
+          const litText = litBranchNames.length > 0 ? ` / 点灯：${litBranchNames.join('・')}` : '';
+          statusBar.textContent = `通電中（${voltage.toFixed(1)}V・合成${rEq.toFixed(2)}Ω・合計${iTotal.toFixed(2)}A・${dirLabel}）｜ ${summaryParts.join(' ／ ')}${litText}`;
+        } else {
+          statusBar.textContent = `設定 ${voltage.toFixed(1)}V（R_A=${rA}Ω, R_B=${rB}Ω / 合成${rEq.toFixed(2)}Ω）：マーカーを映してください`;
+        }
+      }
+
+      updateParallelCircuitAR();
+    </script>
+  </body>
+</html>
