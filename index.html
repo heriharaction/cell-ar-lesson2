@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>閉ループ周回対応 回路・電流WebAR</title>
+    <title>3マーカー並列回路（閉ループ・分流）WebAR</title>
 
     <script src="./js/aframe.min.js"></script>
     <script src="./js/aframe-ar.js"></script>
@@ -134,15 +134,15 @@
     <!-- 上部ステータス＆リアルタイム回路計算表示 -->
     <div id="top-hud">
       <div id="status-bar">
-        乾電池（電源）・導線・豆電球のマーカーを映して回路を一周させてください
+        基準マーカー（乾電池）と分岐A・分岐Bのマーカーを映してください
       </div>
       <div id="calc-panel">
         <div class="calc-item">
-          <span>経路A 電流 (I_A)</span>
+          <span>分岐A 電流 (I_A)</span>
           <span id="calc-ia" class="calc-val">0.00 A</span>
         </div>
         <div class="calc-item">
-          <span>経路B 電流 (I_B)</span>
+          <span>分岐B 電流 (I_B)</span>
           <span id="calc-ib" class="calc-val">0.00 A</span>
         </div>
         <div class="calc-item">
@@ -182,76 +182,63 @@
       </div>
     </div>
 
-    <a-scene id="ar-scene" embedded arjs="sourceType: webcam; debugUIEnabled: false;">
+    <a-scene
+      id="ar-scene"
+      embedded
+      arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono; maxDetectionRate: 30;">
       <a-light type="ambient" color="#ffffff" intensity="1.3"></a-light>
       <a-light type="directional" position="1 2 1" intensity="0.9" color="#ffffff"></a-light>
 
-      <!-- ① 電源マーカー（HIRO）：横向きに寝かせた円柱の乾電池モデル -->
-      <a-marker id="marker-power" preset="hiro">
-        <a-entity id="power-elev">
-          <!-- 横向き乾電池本体（Z軸方向に寝かせる） -->
-          <a-cylinder id="power-body" position="0 0 0" rotation="90 0 0" radius="0.14" height="0.46" color="#ef4444"></a-cylinder>
-          <!-- ＋極側の突起キャップ -->
-          <a-cylinder id="power-plus" position="0 0 0.25" rotation="90 0 0" radius="0.06" height="0.05" color="#f8fafc"></a-cylinder>
-          <!-- −極側の端子帯 -->
-          <a-cylinder id="power-minus" position="0 0 -0.23" rotation="90 0 0" radius="0.142" height="0.04" color="#334155"></a-cylinder>
-          <!-- マーカー面からの高さ支柱 -->
-          <a-cylinder id="power-post" position="0 0 0" radius="0.025" height="0.01" color="#fca5a5"></a-cylinder>
-          <a-text value="BATTERY (POWER)" position="0 0.30 0" align="center" color="#ffffff" scale="0.65 0.65 0.65"></a-text>
+      <!-- マーカー1：回路基板・乾電池基準（HIRO） -->
+      <a-marker id="marker-base" preset="hiro">
+        <!-- 横向きに寝かせた円柱の乾電池モデル（電圧に応じて高低差が変化） -->
+        <a-entity id="battery-elev">
+          <a-cylinder id="battery-body" position="0 0 0" rotation="90 0 0" radius="0.13" height="0.44" color="#ef4444"></a-cylinder>
+          <a-cylinder position="0 0 0.24" rotation="90 0 0" radius="0.055" height="0.05" color="#f8fafc"></a-cylinder>
+          <a-cylinder position="0 0 -0.22" rotation="90 0 0" radius="0.132" height="0.04" color="#334155"></a-cylinder>
+          <a-cylinder id="battery-post" position="0 0 0" radius="0.022" height="0.01" color="#fca5a5"></a-cylinder>
+          <a-text value="BATTERY (BASE)" position="0 0.28 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
+        </a-entity>
+
+        <!-- 回路基板上の「分岐点（幹→枝A/B）」と「合流点（帰路→乾電池）」の仮想基準ノード -->
+        <a-entity id="split-node" position="0 0.16 0.55">
+          <a-sphere radius="0.04" color="#38bdf8"></a-sphere>
+          <a-text value="SPLIT" position="0 0.14 0" align="center" color="#bae6fd" scale="0.5 0.5 0.5"></a-text>
+        </a-entity>
+
+        <a-entity id="merge-node" position="0 0.14 -0.55">
+          <a-sphere radius="0.04" color="#38bdf8"></a-sphere>
+          <a-text value="RETURN" position="0 0.14 0" align="center" color="#bae6fd" scale="0.5 0.5 0.5"></a-text>
         </a-entity>
       </a-marker>
 
-      <!-- ② 導線マーカー1（共通・幹の導線） -->
-      <a-marker id="marker-wire1" type="pattern" url="./assets/wire1.patt">
-        <a-entity id="wire1-elev">
-          <!-- 導線（細めの銅色シリンダ＋両端の端子） -->
-          <a-cylinder position="0 0 0" rotation="0 0 90" radius="0.045" height="0.44" color="#d97706"></a-cylinder>
-          <a-sphere position="-0.23 0 0" radius="0.065" color="#fbbf24"></a-sphere>
-          <a-sphere position="0.23 0 0" radius="0.065" color="#fbbf24"></a-sphere>
-          <a-cylinder id="wire1-post" position="0 0 0" radius="0.02" height="0.01" color="#fde68a"></a-cylinder>
-          <a-text value="WIRE 1 (LEAD)" position="0 0.25 0" align="center" color="#ffffff" scale="0.65 0.65 0.65"></a-text>
+      <!-- マーカー2：分岐A（導線A・抵抗R_A・豆電球Aを統合） -->
+      <a-marker id="marker-branchA" type="pattern" url="./assets/branchA.patt">
+        <a-entity id="branchA-elev" position="0 0.16 0">
+          <!-- 導線（銅色ライン＋端子） -->
+          <a-cylinder position="-0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
+          <a-cylinder position="0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
+          <!-- 抵抗器（R_A） -->
+          <a-box id="resistorA-box" position="0 0 0" width="0.16" height="0.11" depth="0.11" color="#a855f7"></a-box>
+          <!-- 豆電球A -->
+          <a-cylinder position="0 0.12 0" radius="0.08" height="0.06" color="#475569"></a-cylinder>
+          <a-sphere id="bulbA-mesh" position="0 0.22 0" radius="0.14" color="#64748b" material="emissive: #000000;"></a-sphere>
+          <a-text id="label-branchA" value="BRANCH A (2ohm)" position="0 0.44 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
         </a-entity>
       </a-marker>
 
-      <!-- ③ 経路A：導線A -->
-      <a-marker id="marker-wireA" type="pattern" url="./assets/wireA.patt">
-        <a-entity id="wireA-elev">
-          <a-cylinder position="0 0 0" rotation="0 0 90" radius="0.045" height="0.42" color="#d97706"></a-cylinder>
-          <a-sphere position="-0.22 0 0" radius="0.065" color="#fbbf24"></a-sphere>
-          <a-sphere position="0.22 0 0" radius="0.065" color="#fbbf24"></a-sphere>
-          <a-cylinder id="wireA-post" position="0 0 0" radius="0.02" height="0.01" color="#fef08a"></a-cylinder>
-          <a-text id="label-wireA" value="WIRE A (2ohm)" position="0 0.25 0" align="center" color="#ffffff" scale="0.65 0.65 0.65"></a-text>
-        </a-entity>
-      </a-marker>
-
-      <!-- ④ 経路A：豆電球A -->
-      <a-marker id="marker-bulbA" type="pattern" url="./assets/bulbA.patt">
-        <a-entity id="bulbA-elev" position="0 0.15 0">
-          <!-- ソケット台座 -->
-          <a-cylinder position="0 -0.10 0" radius="0.14" height="0.10" color="#475569"></a-cylinder>
-          <!-- 電球ガラス部 -->
-          <a-sphere id="bulbA-mesh" position="0 0.08 0" radius="0.20" color="#64748b" material="emissive: #000000;"></a-sphere>
-          <a-text value="BULB A" position="0 0.40 0" align="center" color="#ffffff" scale="0.65 0.65 0.65"></a-text>
-        </a-entity>
-      </a-marker>
-
-      <!-- ⑤ 経路B：導線B -->
-      <a-marker id="marker-wireB" type="pattern" url="./assets/wireB.patt">
-        <a-entity id="wireB-elev">
-          <a-cylinder position="0 0 0" rotation="0 0 90" radius="0.045" height="0.42" color="#d97706"></a-cylinder>
-          <a-sphere position="-0.22 0 0" radius="0.065" color="#fbbf24"></a-sphere>
-          <a-sphere position="0.22 0 0" radius="0.065" color="#fbbf24"></a-sphere>
-          <a-cylinder id="wireB-post" position="0 0 0" radius="0.02" height="0.01" color="#fef08a"></a-cylinder>
-          <a-text id="label-wireB" value="WIRE B (6ohm)" position="0 0.25 0" align="center" color="#ffffff" scale="0.65 0.65 0.65"></a-text>
-        </a-entity>
-      </a-marker>
-
-      <!-- ⑥ 経路B：豆電球B -->
-      <a-marker id="marker-bulbB" type="pattern" url="./assets/bulbB.patt">
-        <a-entity id="bulbB-elev" position="0 0.15 0">
-          <a-cylinder position="0 -0.10 0" radius="0.14" height="0.10" color="#475569"></a-cylinder>
-          <a-sphere id="bulbB-mesh" position="0 0.08 0" radius="0.20" color="#64748b" material="emissive: #000000;"></a-sphere>
-          <a-text value="BULB B" position="0 0.40 0" align="center" color="#ffffff" scale="0.65 0.65 0.65"></a-text>
+      <!-- マーカー3：分岐B（導線B・抵抗R_B・豆電球Bを統合） -->
+      <a-marker id="marker-branchB" type="pattern" url="./assets/branchB.patt">
+        <a-entity id="branchB-elev" position="0 0.16 0">
+          <!-- 導線（銅色ライン＋端子） -->
+          <a-cylinder position="-0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
+          <a-cylinder position="0.16 0 0" rotation="0 0 90" radius="0.035" height="0.22" color="#d97706"></a-cylinder>
+          <!-- 抵抗器（R_B） -->
+          <a-box id="resistorB-box" position="0 0 0" width="0.16" height="0.11" depth="0.11" color="#ec4899"></a-box>
+          <!-- 豆電球B -->
+          <a-cylinder position="0 0.12 0" radius="0.08" height="0.06" color="#475569"></a-cylinder>
+          <a-sphere id="bulbB-mesh" position="0 0.22 0" radius="0.14" color="#64748b" material="emissive: #000000;"></a-sphere>
+          <a-text id="label-branchB" value="BRANCH B (6ohm)" position="0 0.44 0" align="center" color="#ffffff" scale="0.6 0.6 0.6"></a-text>
         </a-entity>
       </a-marker>
 
@@ -259,54 +246,36 @@
     </a-scene>
 
     <script>
-      const markerConfigs = {
-        'marker-power': { elevId: 'power-elev', postId: 'power-post', label: '乾電池', baseHeight: 0.20, vFactor: 0.10,  type: 'power' },
-        'marker-wire1': { elevId: 'wire1-elev', postId: 'wire1-post', label: '導線1',  baseHeight: 0.18, vFactor: 0.080, type: 'wire'  },
-        'marker-wireA': { elevId: 'wireA-elev', postId: 'wireA-post', label: '導線A',  baseHeight: 0.17, vFactor: 0.065, type: 'wire'  },
-        'marker-bulbA': { elevId: 'bulbA-elev', postId: null,         label: '電球A',  baseHeight: 0.15, vFactor: 0.00,  type: 'bulb'  },
-        'marker-wireB': { elevId: 'wireB-elev', postId: 'wireB-post', label: '導線B',  baseHeight: 0.17, vFactor: 0.065, type: 'wire'  },
-        'marker-bulbB': { elevId: 'bulbB-elev', postId: null,         label: '電球B',  baseHeight: 0.15, vFactor: 0.00,  type: 'bulb'  }
-      };
-
       const MAX_PARTICLES_PER_BRANCH = 14;
-
-      // 閉ループ（一周）の定義：乾電池 → 導線1 → 分岐導線 → 電球 →（乾電池へ戻る閉ループ）
-      const branchDefinitions = [
-        {
-          id: 'A',
-          name: '経路A',
-          lineColor: '#38bdf8',
-          particleColor: '#fde047',
-          requiredIds: ['marker-power', 'marker-wire1', 'marker-wireA', 'marker-bulbA'],
-          bulbMeshId: 'bulbA-mesh',
-          labelElId: 'label-wireA',
-          baseLabel: 'WIRE A',
-          sliderId: 'resistor-a-slider',
-          valueElId: 'resistor-a-value',
-          defaultResistance: 2
-        },
-        {
-          id: 'B',
-          name: '経路B',
-          lineColor: '#38bdf8',
-          particleColor: '#fde047',
-          requiredIds: ['marker-power', 'marker-wire1', 'marker-wireB', 'marker-bulbB'],
-          bulbMeshId: 'bulbB-mesh',
-          labelElId: 'label-wireB',
-          baseLabel: 'WIRE B',
-          sliderId: 'resistor-b-slider',
-          valueElId: 'resistor-b-value',
-          defaultResistance: 6
-        }
-      ];
+      const MAX_TRUNK_PARTICLES = 16;
 
       let voltage = 6.0;
       let isPowerOn = true;
       let directionSign = 1;
 
+      const visible = {
+        base: false,
+        branchA: false,
+        branchB: false
+      };
+
+      document.getElementById('marker-base').addEventListener('markerFound', () => { visible.base = true; });
+      document.getElementById('marker-base').addEventListener('markerLost',  () => { visible.base = false; });
+      document.getElementById('marker-branchA').addEventListener('markerFound', () => { visible.branchA = true; });
+      document.getElementById('marker-branchA').addEventListener('markerLost',  () => { visible.branchA = false; });
+      document.getElementById('marker-branchB').addEventListener('markerFound', () => { visible.branchB = true; });
+      document.getElementById('marker-branchB').addEventListener('markerLost',  () => { visible.branchB = false; });
+
       const sceneEl      = document.getElementById('ar-scene');
       const statusBar    = document.getElementById('status-bar');
-      const powerBody    = document.getElementById('power-body');
+      const batteryElev  = document.getElementById('battery-elev');
+      const batteryBody  = document.getElementById('battery-body');
+      const batteryPost  = document.getElementById('battery-post');
+      const splitNodeEl  = document.getElementById('split-node');
+      const mergeNodeEl  = document.getElementById('merge-node');
+      const branchAElev  = document.getElementById('branchA-elev');
+      const branchBElev  = document.getElementById('branchB-elev');
+
       const btnPower     = document.getElementById('btn-power');
       const btnDirection = document.getElementById('btn-direction');
       const vSlider      = document.getElementById('voltage-slider');
@@ -321,21 +290,17 @@
         const effectiveV = isPowerOn ? voltage : 0;
         vLabel.textContent = `${voltage.toFixed(1)}V`;
 
-        Object.values(markerConfigs).forEach(cfg => {
-          const h = cfg.baseHeight + effectiveV * cfg.vFactor;
-          const elevEl = document.getElementById(cfg.elevId);
-          if (elevEl) {
-            elevEl.setAttribute('position', `0 ${h} 0`);
-          }
-          if (cfg.postId) {
-            const postEl = document.getElementById(cfg.postId);
-            if (postEl) {
-              const postH = Math.max(0.01, h);
-              postEl.setAttribute('height', postH);
-              postEl.setAttribute('position', `0 ${-postH / 2} 0`);
-            }
-          }
-        });
+        // 乾電池の高さ（電圧＝高低差）と、分岐・合流ノードのなだらかな高さを更新
+        const batH = 0.20 + effectiveV * 0.09;
+        batteryElev.setAttribute('position', `0 ${batH} 0`);
+        const postH = Math.max(0.01, batH);
+        batteryPost.setAttribute('height', postH);
+        batteryPost.setAttribute('position', `0 ${-postH / 2} 0`);
+
+        const splitH = 0.16 + effectiveV * 0.065;
+        const mergeH = 0.15 + effectiveV * 0.025;
+        splitNodeEl.setAttribute('position', `0 ${splitH} 0.55`);
+        mergeNodeEl.setAttribute('position', `0 ${mergeH} -0.55`);
       }
 
       function updateCircuitReadouts(iA, iB, rEq, iTotal) {
@@ -355,11 +320,11 @@
         if (isPowerOn) {
           btnPower.textContent = '電源：ON';
           btnPower.style.backgroundColor = '#16a34a';
-          powerBody.setAttribute('color', '#ef4444');
+          batteryBody.setAttribute('color', '#ef4444');
         } else {
           btnPower.textContent = '電源：OFF';
           btnPower.style.backgroundColor = '#dc2626';
-          powerBody.setAttribute('color', '#475569');
+          batteryBody.setAttribute('color', '#475569');
         }
         applyVoltageHeight();
       });
@@ -371,174 +336,176 @@
 
       applyVoltageHeight();
 
-      const visibleStates = {};
-      Object.keys(markerConfigs).forEach(id => {
-        visibleStates[id] = false;
-        const el = document.getElementById(id);
-        if (el) {
-          el.addEventListener('markerFound', () => { visibleStates[id] = true; });
-          el.addEventListener('markerLost',  () => { visibleStates[id] = false; });
+      function createLinePool(count, color) {
+        const arr = [];
+        for (let i = 0; i < count; i++) {
+          const el = document.createElement('a-entity');
+          el.setAttribute('line', `start: 0 0 0; end: 0 0 0; color: ${color};`);
+          el.setAttribute('visible', 'false');
+          sceneEl.appendChild(el);
+          arr.push(el);
         }
-      });
+        return arr;
+      }
 
-      // 各分岐経路の閉ループ（4辺：乾電池→導線1→分岐導線→電球→乾電池）用の線と粒を生成
-      const branchRuntimes = branchDefinitions.map(def => {
-        const segCount = def.requiredIds.length; // 閉ループなので4辺
-        const lines = [];
-        for (let i = 0; i < segCount; i++) {
-          const lineEl = document.createElement('a-entity');
-          lineEl.setAttribute('line', `start: 0 0 0; end: 0 0 0; color: ${def.lineColor};`);
-          lineEl.setAttribute('visible', 'false');
-          sceneEl.appendChild(lineEl);
-          lines.push(lineEl);
+      function createParticlePool(count, color) {
+        const arr = [];
+        for (let i = 0; i < count; i++) {
+          const el = document.createElement('a-sphere');
+          el.setAttribute('radius', '0.052');
+          el.setAttribute('color', color);
+          el.setAttribute('material', 'emissive: #facc15; emissiveIntensity: 1.5;');
+          el.setAttribute('visible', 'false');
+          sceneEl.appendChild(el);
+          arr.push(el);
         }
+        return arr;
+      }
 
-        const particles = [];
-        for (let i = 0; i < MAX_PARTICLES_PER_BRANCH; i++) {
-          const pEl = document.createElement('a-sphere');
-          pEl.setAttribute('radius', '0.055');
-          pEl.setAttribute('color', def.particleColor);
-          pEl.setAttribute('material', 'emissive: #facc15; emissiveIntensity: 1.5;');
-          pEl.setAttribute('visible', 'false');
-          sceneEl.appendChild(pEl);
-          particles.push(pEl);
-        }
+      // 幹（共通部：乾電池 ↔ 分岐点、合流点 ↔ 乾電池）の線と合算電流粒
+      const trunkLines = createLinePool(2, '#38bdf8');
+      const trunkParticles = createParticlePool(MAX_TRUNK_PARTICLES, '#fde047');
+      let trunkProgress = 0;
 
-        const sliderEl = document.getElementById(def.sliderId);
-        const valueEl  = document.getElementById(def.valueElId);
-        const labelEl  = document.getElementById(def.labelElId);
-
-        const rt = {
-          def,
-          resistance: def.defaultResistance,
-          lines,
-          particles,
-          bulbMesh: document.getElementById(def.bulbMeshId),
+      // 各分岐（4辺の閉ループ：乾電池 → 分岐点 → 分岐マーカー → 合流点 → 乾電池）
+      const branches = [
+        {
+          id: 'A',
+          name: '分岐A',
+          visKey: 'branchA',
+          elevEl: branchAElev,
+          bulbMesh: document.getElementById('bulbA-mesh'),
+          labelEl: document.getElementById('label-branchA'),
+          baseLabel: 'BRANCH A',
+          sliderEl: document.getElementById('resistor-a-slider'),
+          valueEl: document.getElementById('resistor-a-value'),
+          resistance: 2,
+          lines: createLinePool(4, '#38bdf8'),
+          particles: createParticlePool(MAX_PARTICLES_PER_BRANCH, '#fde047'),
           progress: 0
-        };
-
-        function updateResistanceUI() {
-          if (valueEl) valueEl.textContent = `${rt.resistance}Ω`;
-          if (labelEl) labelEl.setAttribute('value', `${def.baseLabel} (${rt.resistance}ohm)`);
+        },
+        {
+          id: 'B',
+          name: '分岐B',
+          visKey: 'branchB',
+          elevEl: branchBElev,
+          bulbMesh: document.getElementById('bulbB-mesh'),
+          labelEl: document.getElementById('label-branchB'),
+          baseLabel: 'BRANCH B',
+          sliderEl: document.getElementById('resistor-b-slider'),
+          valueEl: document.getElementById('resistor-b-value'),
+          resistance: 6,
+          lines: createLinePool(4, '#38bdf8'),
+          particles: createParticlePool(MAX_PARTICLES_PER_BRANCH, '#fde047'),
+          progress: 0
         }
+      ];
 
-        if (sliderEl) {
-          sliderEl.value = String(def.defaultResistance);
-          sliderEl.addEventListener('input', (e) => {
-            rt.resistance = Math.max(1, parseFloat(e.target.value) || 1);
-            updateResistanceUI();
+      branches.forEach(br => {
+        function syncLabel() {
+          if (br.valueEl) br.valueEl.textContent = `${br.resistance}Ω`;
+          if (br.labelEl) br.labelEl.setAttribute('value', `${br.baseLabel} (${br.resistance}ohm)`);
+        }
+        if (br.sliderEl) {
+          br.sliderEl.value = String(br.resistance);
+          br.sliderEl.addEventListener('input', (e) => {
+            br.resistance = Math.max(1, parseFloat(e.target.value) || 1);
+            syncLabel();
           });
         }
-        updateResistanceUI();
-
-        return rt;
+        syncLabel();
       });
 
-      function getWorldPosOfMarker(markerId) {
-        const cfg = markerConfigs[markerId];
-        if (!cfg || !visibleStates[markerId]) return null;
-        const elevEl = document.getElementById(cfg.elevId);
-        if (!elevEl) return null;
-        const pos = new THREE.Vector3();
-        elevEl.object3D.getWorldPosition(pos);
-        return pos;
+      function getWorldPos(obj3D) {
+        const v = new THREE.Vector3();
+        obj3D.getWorldPosition(v);
+        return v;
       }
 
       // 閉ループ（points[0] → ... → points[n-1] → points[0]）上の座標を補間
-      function getPointAlongClosedLoop(points, t) {
+      function getPointOnClosedLoop(points, t) {
         if (points.length < 3) return null;
-        const segCount = points.length; // 末尾から先頭へ戻る辺も含める
+        const segCount = points.length;
         const scaled = Math.min(Math.max(t, 0), 0.999999) * segCount;
-        const segIndex = Math.floor(scaled);
-        const localT = scaled - segIndex;
-        const startPt = points[segIndex];
-        const endPt = points[(segIndex + 1) % points.length];
-        return new THREE.Vector3().lerpVectors(startPt, endPt, localT);
+        const segIdx = Math.floor(scaled);
+        const localT = scaled - segIdx;
+        return new THREE.Vector3().lerpVectors(
+          points[segIdx],
+          points[(segIdx + 1) % points.length],
+          localT
+        );
       }
 
-      function setBulbLit(bulbMesh, lit, glowIntensity) {
+      function getPointOnOpenChain(points, t) {
+        if (points.length < 2) return null;
+        const segCount = points.length - 1;
+        const scaled = Math.min(Math.max(t, 0), 0.999999) * segCount;
+        const segIdx = Math.floor(scaled);
+        const localT = scaled - segIdx;
+        return new THREE.Vector3().lerpVectors(points[segIdx], points[segIdx + 1], localT);
+      }
+
+      function setBulbLit(bulbMesh, lit, glow) {
         if (!bulbMesh) return;
         if (lit) {
           bulbMesh.setAttribute('color', '#fef08a');
-          bulbMesh.setAttribute('material', `emissive: #facc15; emissiveIntensity: ${glowIntensity.toFixed(2)};`);
+          bulbMesh.setAttribute('material', `emissive: #facc15; emissiveIntensity: ${glow.toFixed(2)};`);
         } else {
           bulbMesh.setAttribute('color', '#64748b');
           bulbMesh.setAttribute('material', 'emissive: #000000; emissiveIntensity: 0;');
         }
       }
 
-      function calcFlowParams(currentV, resistance, segLength) {
-        if (!isPowerOn || currentV <= 0) {
-          return { activeCount: 0, speed: 0, currentA: 0 };
-        }
+      function calcFlow(currentV, resistance) {
+        if (!isPowerOn || currentV <= 0) return { activeCount: 0, speed: 0, currentA: 0 };
         const currentA = currentV / Math.max(1, resistance);
-        const activeCount = Math.min(
-          MAX_PARTICLES_PER_BRANCH,
-          Math.max(2, Math.round(currentA * 2.5))
-        );
-        const speed = 0.004 * currentA * (2 / Math.max(2, segLength));
+        const activeCount = Math.min(MAX_PARTICLES_PER_BRANCH, Math.max(2, Math.round(currentA * 2.5)));
+        const speed = 0.004 * currentA;
         return { activeCount, speed, currentA };
       }
 
-      function updateClosedLoopCircuitAR() {
-        requestAnimationFrame(updateClosedLoopCircuitAR);
+      function updateThreeMarkerCircuitAR() {
+        requestAnimationFrame(updateThreeMarkerCircuitAR);
 
-        const rA = Math.max(1, branchRuntimes[0].resistance);
-        const rB = Math.max(1, branchRuntimes[1].resistance);
+        const rA = Math.max(1, branches[0].resistance);
+        const rB = Math.max(1, branches[1].resistance);
         const rEq = (rA * rB) / (rA + rB);
         const effectiveV = isPowerOn ? voltage : 0;
 
-        const closedLoopNames = [];
-        const summaryParts = [];
+        const baseReady = isPowerOn && voltage > 0 && visible.base;
+        const batPos   = baseReady ? getWorldPos(batteryElev.object3D) : null;
+        const splitPos = baseReady ? getWorldPos(splitNodeEl.object3D) : null;
+        const mergePos = baseReady ? getWorldPos(mergeNodeEl.object3D) : null;
+
+        const activeBranchNames = [];
         const branchCurrents = { A: 0, B: 0 };
 
-        branchRuntimes.forEach(rt => {
-          // 回路が一周（requiredIds の全マーカーが認識）しているか判定
-          const loopPoints = [];
-          let isLoopComplete = true;
+        branches.forEach(br => {
+          const isClosed = baseReady && visible[br.visKey];
+          if (isClosed) {
+            const brPos = getWorldPos(br.elevEl.object3D);
+            // 閉ループ（一周）：乾電池 → 分岐点 → 分岐マーカー → 合流点 →（乾電池へ戻る）
+            const loopPts = [batPos, splitPos, brPos, mergePos];
 
-          rt.def.requiredIds.forEach(mId => {
-            const p = getWorldPosOfMarker(mId);
-            if (!p) {
-              isLoopComplete = false;
-            } else {
-              loopPoints.push(p);
-            }
-          });
-
-          const canFlow = isPowerOn && voltage > 0 && isLoopComplete && loopPoints.length === rt.def.requiredIds.length;
-
-          // 一周した閉ループの4辺（末尾→先頭への帰路を含む）を描画
-          rt.lines.forEach((lineEl, idx) => {
-            if (canFlow) {
-              const p1 = loopPoints[idx];
-              const p2 = loopPoints[(idx + 1) % loopPoints.length];
+            br.lines.forEach((lineEl, idx) => {
+              const p1 = loopPts[idx];
+              const p2 = loopPts[(idx + 1) % loopPts.length];
               lineEl.setAttribute('line', {
                 start: `${p1.x} ${p1.y} ${p1.z}`,
                 end:   `${p2.x} ${p2.y} ${p2.z}`,
-                color: rt.def.lineColor
+                color: '#38bdf8'
               });
               lineEl.setAttribute('visible', 'true');
-            } else {
-              lineEl.setAttribute('visible', 'false');
-            }
-          });
+            });
 
-          const { activeCount, speed, currentA } = calcFlowParams(
-            voltage,
-            rt.resistance,
-            loopPoints.length
-          );
-          branchCurrents[rt.def.id] = canFlow ? currentA : 0;
+            const { activeCount, speed, currentA } = calcFlow(voltage, br.resistance);
+            branchCurrents[br.id] = currentA;
 
-          // 回路が一周したときのみ電流粒を周回させる
-          if (canFlow && activeCount > 0) {
-            rt.progress = (rt.progress + speed * directionSign + 1) % 1;
-
-            rt.particles.forEach((pEl, i) => {
+            br.progress = (br.progress + speed * directionSign + 1) % 1;
+            br.particles.forEach((pEl, i) => {
               if (i < activeCount) {
-                const t = (rt.progress + i / activeCount) % 1;
-                const pt = getPointAlongClosedLoop(loopPoints, t);
+                const t = (br.progress + i / activeCount) % 1;
+                const pt = getPointOnClosedLoop(loopPts, t);
                 if (pt) {
                   pEl.setAttribute('position', `${pt.x} ${pt.y} ${pt.z}`);
                   pEl.setAttribute('visible', 'true');
@@ -548,45 +515,74 @@
               }
             });
 
-            closedLoopNames.push(rt.def.name);
-            summaryParts.push(
-              `${rt.def.name}(${rt.resistance}Ω): ${currentA.toFixed(2)}A・${activeCount}粒`
-            );
+            const glow = Math.min(2.4, 0.4 + currentA * 0.45);
+            setBulbLit(br.bulbMesh, true, glow);
+            activeBranchNames.push(`${br.name}(${br.resistance}Ω): ${currentA.toFixed(2)}A`);
           } else {
-            rt.particles.forEach(pEl => pEl.setAttribute('visible', 'false'));
+            br.lines.forEach(l => l.setAttribute('visible', 'false'));
+            br.particles.forEach(p => p.setAttribute('visible', 'false'));
+            setBulbLit(br.bulbMesh, false, 0);
           }
-
-          const glow = Math.min(2.4, 0.4 + currentA * 0.45);
-          setBulbLit(rt.bulbMesh, canFlow, glow);
         });
 
-        // 実際に閉ループ（一周）が成立している経路の電流だけを合算
         const iA = branchCurrents.A;
         const iB = branchCurrents.B;
+        const iTotal = iA + iB;
+
+        // 幹（共通部：乾電池 → 分岐点）の合算電流粒表示（1つ以上の分岐が閉ループを形成しているとき）
+        if (baseReady && iTotal > 0) {
+          trunkLines[0].setAttribute('line', {
+            start: `${batPos.x} ${batPos.y} ${batPos.z}`,
+            end:   `${splitPos.x} ${splitPos.y} ${splitPos.z}`,
+            color: '#38bdf8'
+          });
+          trunkLines[0].setAttribute('visible', 'true');
+          trunkLines[1].setAttribute('visible', 'false');
+
+          const trunkCount = Math.min(MAX_TRUNK_PARTICLES, Math.max(2, Math.round(iTotal * 2.5)));
+          const trunkSpeed = 0.005 * iTotal;
+          trunkProgress = (trunkProgress + trunkSpeed * directionSign + 1) % 1;
+
+          trunkParticles.forEach((pEl, i) => {
+            if (i < trunkCount) {
+              const t = (trunkProgress + i / trunkCount) % 1;
+              const pt = getPointOnOpenChain([batPos, splitPos], t);
+              if (pt) {
+                pEl.setAttribute('position', `${pt.x} ${pt.y} ${pt.z}`);
+                pEl.setAttribute('visible', 'true');
+              }
+            } else {
+              pEl.setAttribute('visible', 'false');
+            }
+          });
+        } else {
+          trunkLines.forEach(l => l.setAttribute('visible', 'false'));
+          trunkParticles.forEach(p => p.setAttribute('visible', 'false'));
+        }
+
+        // 有効な合成抵抗の算出
         const activeRList = [];
         if (iA > 0) activeRList.push(rA);
         if (iB > 0) activeRList.push(rB);
-
         let activeReq = 0;
-        if (activeRList.length === 1) {
-          activeReq = activeRList[0];
-        } else if (activeRList.length === 2) {
-          activeReq = rEq;
-        }
-        const iTotal = iA + iB;
+        if (activeRList.length === 1) activeReq = activeRList[0];
+        else if (activeRList.length === 2) activeReq = rEq;
+
         updateCircuitReadouts(iA, iB, activeReq, iTotal);
 
         const dirLabel = directionSign === 1 ? '順方向' : '逆方向';
         if (!isPowerOn) {
-          statusBar.textContent = '電源OFF：回路が停止しています（「電源：ON」にしてください）';
-        } else if (closedLoopNames.length > 0) {
-          statusBar.textContent = `閉ループ通電中（${closedLoopNames.join('・')}一周／${voltage.toFixed(1)}V・${dirLabel}）｜ ${summaryParts.join(' ／ ')}`;
+          statusBar.textContent = '電源OFF：全経路の電流が停止しています';
+        } else if (!visible.base) {
+          statusBar.textContent = `基準マーカー（乾電池・HIRO）をカメラに映してください（${effectiveV.toFixed(1)}V）`;
+        } else if (activeBranchNames.length > 0) {
+          statusBar.textContent = `閉ループ通電中（${dirLabel}・合計${iTotal.toFixed(2)}A）｜ ${activeBranchNames.join(' ／ ')}`;
         } else {
-          statusBar.textContent = `未接続（回路が一周していません）：乾電池・導線1・分岐導線・豆電球をすべて映してください`;
+          statusBar.textContent = '乾電池を認識中：分岐Aまたは分岐Bのマーカーを映して回路を一周させてください';
         }
       }
 
-      updateClosedLoopCircuitAR();
+      updateThreeMarkerCircuitAR();
     </script>
   </body>
 </html>
